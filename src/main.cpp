@@ -5,14 +5,14 @@
 // Global Values
 namespace pin
 {
-    constexpr uint8_t motorLeftForward   = 22;  // IN1
-    constexpr uint8_t motorLeftReverse   = 23;  // IN2
-    constexpr uint8_t motorRightForward  = 24;  // IN3
-    constexpr uint8_t motorRightReverse  = 25;  // IN4
-    constexpr uint8_t buttonSel = 9;
-    constexpr uint8_t buttonNav = 8;
-    constexpr uint8_t lcdRegSel = 12;
-    constexpr uint8_t lcdEnable = 11;
+    constexpr uint8_t motorLeftForward   = 50;  // IN1
+    constexpr uint8_t motorLeftReverse   = 51;  // IN2
+    constexpr uint8_t motorRightForward  = 52;  // IN3
+    constexpr uint8_t motorRightReverse  = 53;  // IN4
+    constexpr uint8_t buttonSel = 46;
+    constexpr uint8_t buttonNav = 44;
+    constexpr uint8_t lcdRegSel = 7;
+    constexpr uint8_t lcdEnable = 6;
     constexpr uint8_t lcdDb4    = 5;
     constexpr uint8_t lcdDb5    = 4;
     constexpr uint8_t lcdDb6    = 3;
