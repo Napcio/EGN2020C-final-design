@@ -1,3 +1,5 @@
+#pragma once
+
 #include <Arduino.h>
 /**
  * @brief Returns true for 1 clock cycle after a button press.

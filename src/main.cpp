@@ -1,28 +1,6 @@
 #include <Arduino.h>
-#include <LiquidCrystal.h>
+#include <LiquidCrystal_I2C.h>
 #include <templates.h>
-
-// Global Values
-namespace pin
-{
-    constexpr uint8_t motorLeftForward   = 50;  // IN1
-    constexpr uint8_t motorLeftReverse   = 51;  // IN2
-    constexpr uint8_t motorRightForward  = 52;  // IN3
-    constexpr uint8_t motorRightReverse  = 53;  // IN4
-    constexpr uint8_t buttonSel = 46;
-    constexpr uint8_t buttonNav = 44;
-    constexpr uint8_t lcdRegSel = 7;
-    constexpr uint8_t lcdEnable = 6;
-    constexpr uint8_t lcdDb4    = 5;
-    constexpr uint8_t lcdDb5    = 4;
-    constexpr uint8_t lcdDb6    = 3;
-    constexpr uint8_t lcdDb7    = 2;
-    constexpr uint8_t distTrig = 30;
-    constexpr uint8_t distEcho = 31;
-    constexpr uint8_t buzzer = 7;
-}
-LiquidCrystal lcd(pin::lcdRegSel, pin::lcdEnable,
-                  pin::lcdDb4, pin::lcdDb5, pin::lcdDb6, pin::lcdDb7);
 
 // Classes
 enum class Mode
@@ -65,7 +43,28 @@ struct Time
     }
 };
 
-// Functions
+// Global Values
+constexpr uint8_t LCD_WIDTH = 16;
+constexpr uint8_t LCD_HEIGHT = 2;
+constexpr uint8_t DANGER_DIST = 45; // Distance in cm before the vehicle should avoid an object 
+constexpr uint8_t STUCK_DIST = 15; // Distance in cm before the vehicle should back up
+constexpr uint16_t REVERSAL_TIME = 3 * Time::SECOND; // Time in seconds to reverse for when the vehicle is stuck
+namespace pin
+{
+    constexpr uint8_t motorLeftForward  = 12;
+    constexpr uint8_t motorLeftReverse  = 11;
+    constexpr uint8_t motorRightForward = 10;
+    constexpr uint8_t motorRightReverse = 9;
+    constexpr uint8_t buttonSel         = A2;
+    constexpr uint8_t buttonNav         = A1;
+    constexpr uint8_t lcdAddress        = 0x27;
+    constexpr uint8_t distTrig          = 6;
+    constexpr uint8_t distEcho          = 5;
+    constexpr uint8_t buzzer            = 13;
+}
+LiquidCrystal_I2C lcd(pin::lcdAddress, LCD_WIDTH, LCD_HEIGHT);
+
+// Function prototypes
 void handleSetMenu(bool nav, bool sel);
 SetMenuOption nextMenuIndex(SetMenuOption current);
 bool checkButtonPress(uint8_t pin);
@@ -74,18 +73,12 @@ void setAlarm(unsigned long duration);
 int readUltrasonicDistanceCm(int triggerPin, int echoPin);
 void drivingLoop();
 
-// Constants
-constexpr uint8_t LCD_WIDTH = 16;
-constexpr uint8_t DANGER_DIST = 45; // Distance in cm before the vehicle should avoid an object 
-constexpr uint8_t STUCK_DIST = 15; // Distance in cm before the vehicle should back up
-constexpr uint16_t REVERSAL_TIME = 3 * Time::SECOND; // Time in seconds to reverse for when the vehicle is stuck
-
 // State
 Mode currentMode = Mode::Idle;
 SetMenuOption currentSetMenuOption = SetMenuOption::Hour;
 bool systemUpdate = true;
 unsigned long alarmSetTime = 0;
-unsigned long alarmPrevSetDuration = 0;
+unsigned long alarmPrevSetDuration = 5UL * Time::SECOND; // 10 seconds for testing purposes
 unsigned long alarmDuration = 0;
 uint16_t reversalClock = 0;
 
@@ -101,18 +94,17 @@ void setup()
     pinMode(pin::buttonNav, INPUT);
     pinMode(pin::distTrig, OUTPUT);
     pinMode(pin::distEcho, INPUT);
+    pinMode(pin::buzzer, OUTPUT);
 
-    // Set motors to max speed (eq to vcc)
-    // pinMode(pin::motorLeftEnable, OUTPUT);
-    // pinMode(pin::motorRightEnable, OUTPUT);
-    // digitalWrite(pin::motorLeftEnable, HIGH);
-    // digitalWrite(pin::motorRightEnable, HIGH);
-
-    lcd.begin(16, 2);
+    lcd.init();
+    lcd.backlight();
+    lcd.setCursor(0, 0);
 }
 
 void loop() 
 {
+    delay(10); // Delay 10 ms to decrease power use
+
     bool navButtonTrig = checkButtonPress<pin::buttonNav>();
     bool selButtonTrig = checkButtonPress<pin::buttonSel>();
 
@@ -120,7 +112,7 @@ void loop()
         drivingLoop(); // Runs regardless of systemUpdate status
 
     if ((navButtonTrig || selButtonTrig) ||                             // Update on button press
-       ( currentMode == Mode::AlarmSet && millis() % Time::SECOND == 0) // Update every second when alarm set
+       (currentMode == Mode::AlarmSet && millis() % Time::SECOND < 13)  // Update every second when alarm set
     )
         systemUpdate = true;
 
@@ -172,7 +164,7 @@ void loop()
             char buffer[LCD_WIDTH + 1];
             snprintf(buffer, sizeof(buffer), "Time %02dh:%02dm:%02ds", timeLeft.hours, timeLeft.minutes, timeLeft.seconds);
             lcd.print(buffer);
-            lcd.setCursor(0, 2);
+            lcd.setCursor(0, 1);
             lcd.print("N:+5m   S:Cancel");
 
             // Interactions
@@ -189,7 +181,7 @@ void loop()
         case Mode::AlarmActive:
         {
             lcd.print("ALARM EXPIRED");
-            lcd.setCursor(0, 2);
+            lcd.setCursor(0, 1);
             lcd.print("N:+5m  S:Dismiss");
             if (navButtonTrig)
             {
