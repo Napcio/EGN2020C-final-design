@@ -44,11 +44,14 @@ struct Time
 };
 
 // Global Values
+
 constexpr uint8_t LCD_WIDTH = 16;
 constexpr uint8_t LCD_HEIGHT = 2;
-constexpr uint8_t DANGER_DIST = 45; // Distance in cm before the vehicle should avoid an object 
-constexpr uint8_t STUCK_DIST = 15; // Distance in cm before the vehicle should back up
-constexpr uint16_t REVERSAL_TIME = 3 * Time::SECOND; // Time in seconds to reverse for when the vehicle is stuck
+constexpr uint8_t DANGER_DIST = 45;                     // Distance in cm before the vehicle should avoid an object 
+// Unused variables for vehicle reversal
+// constexpr uint8_t STUCK_DIST = 15;                      // Distance in cm before the vehicle should back up 
+// constexpr uint16_t REVERSAL_TIME = 3 * Time::SECOND;    // Time in seconds to reverse for when the vehicle is stuck
+
 namespace pin
 {
     constexpr uint8_t motorLeftForward  = 12;
@@ -67,7 +70,6 @@ LiquidCrystal_I2C lcd(pin::lcdAddress, LCD_WIDTH, LCD_HEIGHT);
 // Function prototypes
 void handleSetMenu(bool nav, bool sel);
 SetMenuOption nextMenuIndex(SetMenuOption current);
-bool checkButtonPress(uint8_t pin);
 void updateMode(Mode newMode);
 void setAlarm(unsigned long duration);
 int readUltrasonicDistanceCm(int triggerPin, int echoPin);
@@ -76,11 +78,10 @@ void drivingLoop();
 // State
 Mode currentMode = Mode::Idle;
 SetMenuOption currentSetMenuOption = SetMenuOption::Hour;
-bool systemUpdate = true;
-unsigned long alarmSetTime = 0;
-unsigned long alarmPrevSetDuration = 5UL * Time::SECOND; // 10 seconds for testing purposes
-unsigned long alarmDuration = 0;
-uint16_t reversalClock = 0;
+bool systemUpdate = true;                                   // Flag to trigger updating LCD on the next clock cycle
+unsigned long alarmSetTime = 0;                             // Time that the alarm was set
+unsigned long alarmPrevSetDuration = 5UL * Time::SECOND;    // Preset to 5 seconds for testing purposes
+unsigned long alarmDuration = 0;                            // Time for the alarm to run for
 
 void setup() 
 {
@@ -116,6 +117,7 @@ void loop()
     )
         systemUpdate = true;
 
+    // Early exit on not system update
     if (!systemUpdate)
         return;
     systemUpdate = false;
@@ -153,7 +155,7 @@ void loop()
         }  
         case Mode::AlarmSet:
         {
-            const unsigned long alarmEndTime = alarmSetTime + alarmDuration;
+            const unsigned long long alarmEndTime = alarmSetTime + alarmDuration;
 
             if (millis() > alarmEndTime)
                 updateMode(Mode::AlarmActive);
@@ -170,10 +172,12 @@ void loop()
             // Interactions
             if (navButtonTrig)
             {
+                // Add 5 minutes
                 alarmDuration += Time::MINUTE * 1UL * 5;
             } 
             if (selButtonTrig)
             {
+                // Cancel alarm
                 updateMode(Mode::Idle);
             }  
             break;
@@ -196,11 +200,23 @@ void loop()
     }
 }
 
+/**
+ * @brief Helper function to cycle through set menu options
+ * 
+ * @param current The currently selected set menu option
+ * @return SetMenuOption The next set menu option on the list
+ */
 SetMenuOption nextMenuIndex(SetMenuOption current)
 {
     return static_cast<SetMenuOption>((static_cast<int>(current) + 1) % static_cast<int>(SetMenuOption::Count));
 }
 
+/**
+ * @brief Called every update cycle in the set menu to update the LCD and alarm state
+ * 
+ * @param nav if the nav button has been triggered
+ * @param sel if the sel button has been triggered
+ */
 void handleSetMenu(bool nav, bool sel)
 {
     Time currentDuration(alarmDuration);
@@ -214,6 +230,7 @@ void handleSetMenu(bool nav, bool sel)
     lcd.print("N:Move  S:Action");
 
     // Interactions
+    
     if (nav)
         currentSetMenuOption = nextMenuIndex(currentSetMenuOption);
         
@@ -222,9 +239,10 @@ void handleSetMenu(bool nav, bool sel)
         case SetMenuOption::Hour:
         {
             lcd.setCursor(0, 0);
-            // Add 1 hour
+            
             if (sel)
             {
+                // Add 1 hour
                 currentDuration.hours = (currentDuration.hours + 1) % 24;
                 alarmDuration = currentDuration.toMs();
                 systemUpdate = true;
@@ -233,11 +251,13 @@ void handleSetMenu(bool nav, bool sel)
         }
         case SetMenuOption::Minute:
         {
+            const int MINUTES_PER_BUTTON_PRESS = 1; // For non-testing operation, may be better for this to be set to 5.
             lcd.setCursor(4, 0);
-            // Add 1 minute. For normal operation, may be better for this to be set to 5.
+            
             if (sel)
             {
-                currentDuration.minutes = (currentDuration.minutes + 1) % 60;
+                // Add MINUTES_PER_BUTTON_PRESS to duration
+                currentDuration.minutes = (currentDuration.minutes + MINUTES_PER_BUTTON_PRESS) % 60;
                 alarmDuration = currentDuration.toMs();
                 systemUpdate = true;
             }
@@ -286,6 +306,8 @@ int readUltrasonicDistanceCm(int triggerPin, int echoPin)
   return pulseIn(echoPin, HIGH, 30000) * 0.01723;
 }
 
+
+// Runs every clock cycle during driving
 // NOTE: Needs to be reworked if reversing capabilities are added.
 void drivingLoop()
 {
@@ -315,6 +337,11 @@ void setAlarm(unsigned long duration)
     updateMode(Mode::AlarmSet);
 }
 
+/**
+ * @brief Updates current clock mode, performs setup and cleanup for certain mode changes
+ * 
+ * @param newMode
+ */
 void updateMode(Mode newMode)
 {
     // Mode-specific system changes
@@ -332,6 +359,7 @@ void updateMode(Mode newMode)
     }
     if (currentMode == Mode::AlarmActive)
     {
+        // Disable all alarm actuators
         digitalWrite(pin::buzzer, LOW);
         digitalWrite(pin::motorLeftForward, LOW);
         digitalWrite(pin::motorLeftReverse, LOW);
